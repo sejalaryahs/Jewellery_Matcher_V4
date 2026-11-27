@@ -11,6 +11,8 @@ import {
 } from "../services/api";
 
 import "../styles/catalogue.css";
+import "../styles/generate-embedding-button.css";
+import "../styles/catalogue-pagination.css";
 
 /* =========================================================
    JEWELLERY TYPES
@@ -88,6 +90,10 @@ function ManageJewelleryPage() {
   const [search, setSearch] = useState("");
 
   const [collection, setCollection] = useState("all");
+
+  // Client-side pagination
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage, setItemsPerPage] = useState(12);
 
   const [loading, setLoading] = useState(true);
 
@@ -206,6 +212,28 @@ function ManageJewelleryPage() {
       return matchesSearch && matchesCollection;
     });
   }, [items, search, collection]);
+
+  // Reset pagination whenever the search or collection filter changes.
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, collection]);
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredItems.length / itemsPerPage),
+  );
+  const startIndex = (currentPage - 1) * itemsPerPage;
+  const paginatedItems = filteredItems.slice(
+    startIndex,
+    startIndex + itemsPerPage,
+  );
+
+  // Keep the current page valid after catalogue records are deleted or refreshed.
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
 
   /* =======================================================
      OPEN MANAGE POPUP
@@ -450,9 +478,22 @@ function ManageJewelleryPage() {
             <h1>Manage Jewellery</h1>
           </div>
 
-          <Link to="/add-jewellery" className="management-add-link">
-            + Add Jewellery
-          </Link>
+          <div className="management-header-actions">
+            <button
+              type="button"
+              className="management-embedding-button"
+              onClick={() => {
+                console.log("Generate Embedding clicked");
+              }}
+            >
+              <span aria-hidden="true">✧</span>
+              Generate Embedding
+            </button>
+
+            <Link to="/add-jewellery" className="management-add-link">
+              + Add Jewellery
+            </Link>
+          </div>
         </section>
 
         {/* =================================================
@@ -610,7 +651,7 @@ function ManageJewelleryPage() {
 
         {!loading && filteredItems.length > 0 && (
           <section className="catalogue-grid management-grid">
-            {filteredItems.map((item) => (
+            {paginatedItems.map((item) => (
               <CatalogueCard
                 key={getItemId(item)}
                 item={item}
@@ -619,6 +660,75 @@ function ManageJewelleryPage() {
               />
             ))}
           </section>
+        )}
+
+        {!loading && filteredItems.length > 0 && (
+          <div
+            className="catalogue-pagination"
+            aria-label="Jewellery pagination"
+          >
+            <div className="catalogue-pagination-info">
+              Showing {startIndex + 1}–
+              {Math.min(startIndex + itemsPerPage, filteredItems.length)} of{" "}
+              {filteredItems.length} designs
+            </div>
+
+            <div className="catalogue-pagination-controls">
+              <label className="catalogue-page-size">
+                <span>Show</span>
+                <select
+                  value={itemsPerPage}
+                  onChange={(event) => {
+                    setItemsPerPage(Number(event.target.value));
+                    setCurrentPage(1);
+                  }}
+                  aria-label="Items per page"
+                >
+                  <option value={12}>12</option>
+                  <option value={24}>24</option>
+                  <option value={48}>48</option>
+                </select>
+                <span>per page</span>
+              </label>
+
+              <button
+                type="button"
+                className="catalogue-page-button"
+                onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+                disabled={currentPage === 1}
+              >
+                Previous
+              </button>
+
+              <div className="catalogue-page-numbers">
+                {Array.from(
+                  { length: totalPages },
+                  (_, index) => index + 1,
+                ).map((page) => (
+                  <button
+                    key={page}
+                    type="button"
+                    className={`catalogue-page-number${currentPage === page ? " active" : ""}`}
+                    onClick={() => setCurrentPage(page)}
+                    aria-current={currentPage === page ? "page" : undefined}
+                  >
+                    {page}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                className="catalogue-page-button"
+                onClick={() =>
+                  setCurrentPage((page) => Math.min(totalPages, page + 1))
+                }
+                disabled={currentPage === totalPages}
+              >
+                Next
+              </button>
+            </div>
+          </div>
         )}
       </main>
 

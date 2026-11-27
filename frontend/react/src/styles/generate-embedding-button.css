@@ -1,0 +1,48 @@
+/* Add these styles to frontend/react/src/styles/catalogue.css */
+
+.management-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.management-embedding-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 38px;
+  padding: 0 15px;
+  border: 1px solid #b89455;
+  border-radius: 10px;
+  background: #fffaf0;
+  color: #8b672e;
+  font-size: 9px;
+  font-weight: 750;
+  cursor: pointer;
+  transition: all 0.25s ease;
+}
+
+.management-embedding-button span {
+  font-size: 19px;
+}
+
+.management-embedding-button:hover {
+  background: #b89455;
+  color: #ffffff;
+}
+
+@media (max-width: 600px) {
+  .management-header-actions {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .management-header-actions button,
+  .management-header-actions a {
+    width: 100%;
+    justify-content: center;
+    text-align: center;
+  }
+}

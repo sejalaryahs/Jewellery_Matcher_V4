@@ -6,6 +6,7 @@ import CatalogueCard from "../components/CatalogueCard";
 import { getCatalogue } from "../services/api";
 
 import "../styles/catalogue.css";
+import "../styles/catalogue-pagination.css";
 
 /* =========================================================
    JEWELLERY TYPES
@@ -74,14 +75,13 @@ function getImageUrl(item) {
 function CataloguePage() {
   const [items, setItems] = useState([]);
 
-  // const [totalCount, setTotalCount] = useState(0);
-  // const [goldCount, setGoldCount] = useState(0);
-  // const [prototypeCount, setPrototypeCount] = useState(0);
-
   const [collection, setCollection] = useState("all");
   const [selectedType, setSelectedType] = useState("all");
-
   const [search, setSearch] = useState("");
+
+  // Client-side pagination (same behaviour as Manage Jewellery page).
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage, setItemsPerPage] = useState(12);
 
   const [selectedItem, setSelectedItem] = useState(null);
 
@@ -114,16 +114,9 @@ function CataloguePage() {
           : [];
 
         setItems(catalogueItems);
-
-        // setTotalCount(Number(response?.total_count ?? catalogueItems.length));
-
-        // setGoldCount(Number(response?.gold_count ?? 0));
-
-        // setPrototypeCount(Number(response?.prototype_count ?? 0));
       } catch (err) {
         if (!cancelled) {
           setError(err?.message || "Unable to load the jewellery catalogue.");
-
           setItems([]);
         }
       } finally {
@@ -157,6 +150,32 @@ function CataloguePage() {
   }, [items, selectedType]);
 
   /* =======================================================
+     PAGINATION
+  ======================================================= */
+
+  // Return to the first page whenever a search or filter changes.
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [collection, selectedType, search]);
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredItems.length / itemsPerPage),
+  );
+  const startIndex = (currentPage - 1) * itemsPerPage;
+  const paginatedItems = filteredItems.slice(
+    startIndex,
+    startIndex + itemsPerPage,
+  );
+
+  // Keep the current page valid if filtering reduces the number of results.
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
+  /* =======================================================
      CLEAR FILTERS
   ======================================================= */
 
@@ -172,7 +191,6 @@ function CataloguePage() {
 
   function openDetails(item) {
     setSelectedItem(item);
-
     document.body.classList.add("catalogue-overlay-open");
   }
 
@@ -182,7 +200,6 @@ function CataloguePage() {
 
   function closeDetails() {
     setSelectedItem(null);
-
     document.body.classList.remove("catalogue-overlay-open");
   }
 
@@ -201,7 +218,6 @@ function CataloguePage() {
 
     return () => {
       document.removeEventListener("keydown", handleEscape);
-
       document.body.classList.remove("catalogue-overlay-open");
     };
   }, [selectedItem]);
@@ -231,10 +247,6 @@ function CataloguePage() {
           <h1>
             Explore the <span>collection.</span>
           </h1>
-
-          {/* <p>
-            Browse and manage the jewellery designs available in your catalogue.
-          </p> */}
 
           <div className="catalogue-heading-actions">
             <Link to="/search" className="catalogue-search-page-button">
@@ -355,12 +367,6 @@ function CataloguePage() {
         ================================================= */}
 
         <div className="catalogue-result-bar">
-          {/* <div>
-            <span className="catalogue-result-label">Jewellery Designs</span>
-
-            <strong>{filteredItems.length}</strong>
-          </div> */}
-
           {(collection !== "all" ||
             selectedType !== "all" ||
             search.trim()) && (
@@ -381,7 +387,6 @@ function CataloguePage() {
         {loading && (
           <div className="catalogue-loading">
             <div className="catalogue-loading-spinner" />
-
             <p>Loading jewellery catalogue...</p>
           </div>
         )}
@@ -393,11 +398,8 @@ function CataloguePage() {
         {!loading && !error && filteredItems.length === 0 && (
           <div className="catalogue-empty-state">
             <div className="catalogue-empty-icon">✦</div>
-
             <h2>No jewellery found</h2>
-
             <p>Try changing your search or filters.</p>
-
             <button type="button" onClick={clearFilters}>
               Clear Filters
             </button>
@@ -409,8 +411,8 @@ function CataloguePage() {
         ================================================= */}
 
         {!loading && filteredItems.length > 0 && (
-          <section className="catalogue-grid">
-            {filteredItems.map((item) => (
+          <section className="catalogue-grid catalogue-grid-compact">
+            {paginatedItems.map((item) => (
               <CatalogueCard
                 key={item?.design_id || item?.id}
                 item={item}
@@ -418,6 +420,81 @@ function CataloguePage() {
               />
             ))}
           </section>
+        )}
+
+        {/* =================================================
+            PAGINATION - SAME AS MANAGE PAGE
+        ================================================= */}
+
+        {!loading && filteredItems.length > 0 && (
+          <div
+            className="catalogue-pagination"
+            aria-label="Jewellery pagination"
+          >
+            <div className="catalogue-pagination-info">
+              Showing {startIndex + 1}–
+              {Math.min(startIndex + itemsPerPage, filteredItems.length)} of{" "}
+              {filteredItems.length} designs
+            </div>
+
+            <div className="catalogue-pagination-controls">
+              <label className="catalogue-page-size">
+                <span>Show</span>
+                <select
+                  value={itemsPerPage}
+                  onChange={(event) => {
+                    setItemsPerPage(Number(event.target.value));
+                    setCurrentPage(1);
+                  }}
+                  aria-label="Items per page"
+                >
+                  <option value={12}>12</option>
+                  <option value={24}>24</option>
+                  <option value={48}>48</option>
+                </select>
+                <span>per page</span>
+              </label>
+
+              <button
+                type="button"
+                className="catalogue-page-button"
+                onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+                disabled={currentPage === 1}
+              >
+                Previous
+              </button>
+
+              <div className="catalogue-page-numbers">
+                {Array.from(
+                  { length: totalPages },
+                  (_, index) => index + 1,
+                ).map((page) => (
+                  <button
+                    key={page}
+                    type="button"
+                    className={`catalogue-page-number${
+                      currentPage === page ? " active" : ""
+                    }`}
+                    onClick={() => setCurrentPage(page)}
+                    aria-current={currentPage === page ? "page" : undefined}
+                  >
+                    {page}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                className="catalogue-page-button"
+                onClick={() =>
+                  setCurrentPage((page) => Math.min(totalPages, page + 1))
+                }
+                disabled={currentPage === totalPages}
+              >
+                Next
+              </button>
+            </div>
+          </div>
         )}
       </main>
 
@@ -451,9 +528,7 @@ function CataloguePage() {
               ×
             </button>
 
-            {/* =================================================
-                IMAGE — MAIN FOCUS
-            ================================================= */}
+            {/* IMAGE — MAIN FOCUS */}
 
             <div className="catalogue-details-image">
               {selectedImageUrl ? (
@@ -468,9 +543,7 @@ function CataloguePage() {
               )}
             </div>
 
-            {/* =================================================
-                DETAILS
-            ================================================= */}
+            {/* DETAILS */}
 
             <div className="catalogue-details-content">
               <span className="catalogue-details-collection">
@@ -485,7 +558,6 @@ function CataloguePage() {
 
               <div className="catalogue-details-id">
                 <span>Design ID</span>
-
                 <strong>
                   {selectedItem?.design_id || selectedItem?.id || "—"}
                 </strong>
@@ -494,13 +566,11 @@ function CataloguePage() {
               <div className="catalogue-details-info-grid">
                 <div className="catalogue-details-info">
                   <span>Type</span>
-
                   <strong>{selectedItem?.type || "—"}</strong>
                 </div>
 
                 <div className="catalogue-details-info">
                   <span>Collection</span>
-
                   <strong>{selectedItem?.collection || "—"}</strong>
                 </div>
               </div>
@@ -508,7 +578,6 @@ function CataloguePage() {
               {selectedItem?.description && (
                 <div className="catalogue-details-description">
                   <span>Description</span>
-
                   <p>{selectedItem.description}</p>
                 </div>
               )}

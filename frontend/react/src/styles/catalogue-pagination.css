@@ -1,0 +1,159 @@
+/* Shared pagination styles for Catalogue and Manage Jewellery pages */
+.catalogue-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 28px 0 36px;
+  padding: 16px 18px;
+  border: 1px solid rgba(184, 148, 85, 0.22);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.catalogue-pagination-info {
+  color: #756b5d;
+  font-size: 13px;
+}
+
+.catalogue-pagination-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.catalogue-page-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-right: 8px;
+  color: #756b5d;
+  font-size: 13px;
+}
+
+.catalogue-page-size select {
+  min-width: 62px;
+  padding: 8px 10px;
+  border: 1px solid #dfd2bd;
+  border-radius: 7px;
+  background: #fff;
+  color: #342b20;
+}
+
+.catalogue-page-button,
+.catalogue-page-number {
+  min-width: 36px;
+  min-height: 36px;
+  padding: 8px 11px;
+  border: 1px solid #dfd2bd;
+  border-radius: 7px;
+  background: #fff;
+  color: #72552d;
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    color 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.catalogue-page-button:hover:not(:disabled),
+.catalogue-page-number:hover {
+  border-color: #b89455;
+  background: #fbf5e9;
+}
+
+.catalogue-page-number.active {
+  border-color: #a87932;
+  background: #a87932;
+  color: #fff;
+}
+
+.catalogue-page-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.catalogue-page-numbers {
+  display: flex;
+  gap: 5px;
+}
+
+@media (max-width: 640px) {
+  .catalogue-pagination {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .catalogue-pagination-controls {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .catalogue-page-size {
+    width: 100%;
+    margin: 0 0 5px;
+  }
+}
+
+/* =========================================================
+   COMPACT CATALOGUE CARDS — THREE ITEMS PER ROW
+   Scoped to the public Catalogue page only.
+========================================================= */
+.catalogue-grid-compact {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(7px, 1.4vw, 16px);
+  align-items: stretch;
+}
+
+.catalogue-grid-compact > * {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+/* Keep the product photo area compact at narrow screen widths. */
+.catalogue-grid-compact > * > :first-child {
+  min-height: 0 !important;
+  height: clamp(82px, 24vw, 150px) !important;
+  overflow: hidden;
+}
+
+.catalogue-grid-compact img {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: 100%;
+  max-height: 150px;
+  object-fit: contain;
+}
+
+/* Compact card text and spacing without changing card content. */
+.catalogue-grid-compact > * :where(h2, h3, p, span, strong, small) {
+  overflow-wrap: anywhere;
+}
+
+.catalogue-grid-compact > * :where(h2, h3) {
+  font-size: clamp(10px, 2.5vw, 15px);
+  line-height: 1.25;
+}
+
+.catalogue-grid-compact > * :where(p, span, small) {
+  font-size: clamp(8px, 1.9vw, 11px);
+}
+
+@media (min-width: 900px) {
+  .catalogue-grid-compact {
+    gap: 16px;
+  }
+}
+
+@media (max-width: 360px) {
+  .catalogue-grid-compact {
+    gap: 6px;
+  }
+}
