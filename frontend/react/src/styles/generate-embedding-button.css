@@ -32,6 +32,21 @@
   color: #ffffff;
 }
 
+.management-embedding-button:disabled {
+  cursor: wait;
+  opacity: 0.8;
+}
+
+.management-alert.embedding-progress {
+  border: 1px solid rgba(184, 148, 85, 0.28);
+  background: rgba(255, 250, 240, 0.92);
+  color: #72552d;
+}
+
+.management-alert.embedding-progress span {
+  background: rgba(184, 148, 85, 0.16);
+}
+
 @media (max-width: 600px) {
   .management-header-actions {
     width: 100%;

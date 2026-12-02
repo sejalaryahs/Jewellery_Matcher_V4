@@ -125,6 +125,80 @@ export async function checkModel2Health() {
   return checkModelHealth();
 }
 
+// Starts the remote job that fills in missing catalogue embeddings.
+const EMBEDDING_API_URL = trimTrailingSlash(
+  import.meta.env.VITE_EMBEDDING_API_URL || "http://46.202.167.86:5003",
+);
+
+export async function generateMissingEmbeddings(onProgress) {
+  let response;
+  try {
+    response = await fetch(
+      `${EMBEDDING_API_URL}/api/embeddings/generate-missing`,
+      { method: "POST" },
+    );
+  } catch {
+    throw new Error("Unable to connect to the embedding server.");
+  }
+
+  if (!response.ok) {
+    let message = `Embedding request failed (HTTP ${response.status}).`;
+    try {
+      const errorData = await response.json();
+      message = errorData?.message || errorData?.error || message;
+    } catch {
+      // Keep the HTTP error when the server has no JSON error response.
+    }
+    throw new Error(message);
+  }
+
+  const contentType = response.headers.get("content-type") || "";
+  if (!response.body || !/(ndjson|stream|event-stream)/i.test(contentType)) {
+    let data = {};
+    try {
+      data = await response.json();
+    } catch {
+      throw new Error("The embedding server returned an invalid response.");
+    }
+    if (data?.success === false || data?.status === "error") {
+      throw new Error(data?.message || data?.error || "Embedding generation failed.");
+    }
+    onProgress?.(data);
+    return data;
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let lastData = {};
+  const consumeLine = (line) => {
+    const payload = line.trim().replace(/^data:\s*/, "");
+    if (!payload || payload === "[DONE]") return;
+    try {
+      const data = JSON.parse(payload);
+      if (data?.success === false || data?.status === "error") {
+        throw new Error(data?.message || data?.error || "Embedding generation failed.");
+      }
+      lastData = data;
+      onProgress?.(data);
+    } catch (error) {
+      if (error instanceof SyntaxError) return;
+      throw error;
+    }
+  };
+
+  while (true) {
+    const { value, done } = await reader.read();
+    buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+    const lines = buffer.split(/\r?\n/);
+    buffer = lines.pop() || "";
+    lines.forEach(consumeLine);
+    if (done) break;
+  }
+  if (buffer.trim()) consumeLine(buffer);
+  return lastData;
+}
+
 // ---------------------------------------------------------
 // 5. JEWELLERY TYPES
 // ---------------------------------------------------------

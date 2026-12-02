@@ -8,6 +8,7 @@ import {
   getCatalogue,
   updateJewellery,
   deleteJewellery,
+  generateMissingEmbeddings,
 } from "../services/api";
 
 import "../styles/catalogue.css";
@@ -74,6 +75,20 @@ function getItemImage(item) {
   return item?.image_url || item?.image || item?.image_path || "";
 }
 
+function getEmbeddingProgress(data, fallbackTotal) {
+  const payload = data?.data && typeof data.data === "object" ? data.data : data;
+  const current = Number(
+    payload?.current ?? payload?.processed ?? payload?.embedded_count ??
+    payload?.completed_count ?? payload?.index,
+  );
+  const total = Number(payload?.total ?? payload?.total_count ?? payload?.count);
+  return {
+    current: Number.isFinite(current) && current > 0 ? current : null,
+    total: Number.isFinite(total) && total > 0 ? total : fallbackTotal,
+    message: payload?.message || "",
+  };
+}
+
 /* =========================================================
    PAGE
 ========================================================= */
@@ -100,6 +115,30 @@ function ManageJewelleryPage() {
   const [error, setError] = useState("");
 
   const [success, setSuccess] = useState("");
+
+  const [embeddingJob, setEmbeddingJob] = useState({ status: "idle", current: null, total: 0, message: "" });
+
+  async function handleGenerateEmbeddings() {
+    setError("");
+    setSuccess("");
+    setEmbeddingJob({ status: "running", current: null, total: statistics.total, message: "" });
+    try {
+      const result = await generateMissingEmbeddings((data) => {
+        const progress = getEmbeddingProgress(data, statistics.total);
+        setEmbeddingJob((job) => ({ ...job, ...progress, status: "running" }));
+      });
+      const progress = getEmbeddingProgress(result, statistics.total);
+      setEmbeddingJob({ ...progress, status: "complete" });
+      setSuccess(
+        progress.current != null
+          ? `Embedding complete: ${progress.current} of ${progress.total} processed.`
+          : `Embedding generation complete. Total designs: ${progress.total}.`,
+      );
+    } catch (err) {
+      setEmbeddingJob((job) => ({ ...job, status: "error" }));
+      setError(err.message || "Unable to generate embeddings.");
+    }
+  }
 
   /*
    * Selected item for the manage popup.
@@ -482,12 +521,17 @@ function ManageJewelleryPage() {
             <button
               type="button"
               className="management-embedding-button"
-              onClick={() => {
-                console.log("Generate Embedding clicked");
-              }}
+              onClick={handleGenerateEmbeddings}
+              disabled={embeddingJob.status === "running"}
             >
               <span aria-hidden="true">✧</span>
-              Generate Embedding
+              {embeddingJob.status === "running"
+                ? embeddingJob.current != null
+                  ? `Embedding ${embeddingJob.current} of ${embeddingJob.total}`
+                  : "Embedding Started"
+                : embeddingJob.status === "complete"
+                  ? "Embedding Done"
+                  : "Generate Embedding"}
             </button>
 
             <Link to="/add-jewellery" className="management-add-link">
@@ -495,6 +539,16 @@ function ManageJewelleryPage() {
             </Link>
           </div>
         </section>
+
+        {embeddingJob.status === "running" && (
+          <div className="management-alert embedding-progress" role="status" aria-live="polite">
+            <span>…</span>
+            {embeddingJob.current != null
+              ? `Embedding ${embeddingJob.current} of ${embeddingJob.total}`
+              : `Embedding started. Total designs: ${embeddingJob.total}. Waiting for progress from the server.`}
+            {embeddingJob.message ? ` ${embeddingJob.message}` : ""}
+          </div>
+        )}
 
         {/* =================================================
             KPI STATISTICS
