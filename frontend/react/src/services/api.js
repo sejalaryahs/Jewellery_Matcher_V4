@@ -130,12 +130,44 @@ const EMBEDDING_API_URL = trimTrailingSlash(
   import.meta.env.VITE_EMBEDDING_API_URL || "http://46.202.167.86:5003",
 );
 
-export async function generateMissingEmbeddings(onProgress) {
+export async function generateMissingEmbeddings(onProgress, options = {}) {
+  let session = null;
+  try {
+    // Lazy-import so other routes still load if VITE_SUPABASE_* env vars are unset.
+    const { supabase } = await import("../lib/supabaseClient");
+    const { data, error } = await supabase.auth.getSession();
+    if (!error) {
+      session = data?.session ?? null;
+    }
+  } catch {
+    // Treat missing Supabase configuration or session lookup errors as signed out.
+  }
+
+  if (!session?.access_token) {
+    throw new Error("Please sign in first to generate embeddings.");
+  }
+
+  const existingHeaders =
+    options?.headers instanceof Headers
+      ? Object.fromEntries(options.headers.entries())
+      : Array.isArray(options?.headers)
+        ? Object.fromEntries(options.headers)
+        : { ...(options?.headers || {}) };
+
+  const headers = {
+    ...existingHeaders,
+    Authorization: "Bearer " + session.access_token,
+  };
+
   let response;
   try {
     response = await fetch(
       `${EMBEDDING_API_URL}/api/embeddings/generate-missing`,
-      { method: "POST" },
+      {
+        ...options,
+        method: "POST",
+        headers,
+      },
     );
   } catch {
     throw new Error("Unable to connect to the embedding server.");
