@@ -125,11 +125,7 @@ export async function checkModel2Health() {
   return checkModelHealth();
 }
 
-// Starts the remote job that fills in missing catalogue embeddings.
-const EMBEDDING_API_URL = trimTrailingSlash(
-  import.meta.env.VITE_EMBEDDING_API_URL || "http://46.202.167.86:5003",
-);
-
+// Starts the remote job through Flask so the browser does not call port 5003 directly.
 export async function generateMissingEmbeddings(onProgress, options = {}) {
   const existingHeaders =
     options?.headers instanceof Headers
@@ -158,7 +154,7 @@ export async function generateMissingEmbeddings(onProgress, options = {}) {
   let response;
   try {
     response = await fetch(
-      `${EMBEDDING_API_URL}/api/embeddings/generate-missing`,
+      catalogueApiUrl("/api/embeddings/generate-missing"),
       {
         ...options,
         method: "POST",

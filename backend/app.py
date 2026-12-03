@@ -13,6 +13,7 @@ from flask import (
     jsonify,
     request,
     send_from_directory,
+    stream_with_context,
 )
 
 from flask_cors import CORS
@@ -40,6 +41,7 @@ CORS(app)
 app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024
 
 DEFAULT_MATCH_API_UPSTREAM = "http://46.202.167.86:5002"
+DEFAULT_EMBEDDING_API_UPSTREAM = "http://46.202.167.86:5003"
 
 
 # ============================================================
@@ -53,6 +55,55 @@ def match_api_url(path):
         DEFAULT_MATCH_API_UPSTREAM,
     ).rstrip("/")
     return f"{upstream_root}/{path.lstrip('/')}"
+
+
+def embedding_api_url(path):
+    upstream_root = os.getenv(
+        "EMBEDDING_API_UPSTREAM",
+        DEFAULT_EMBEDDING_API_UPSTREAM,
+    ).rstrip("/")
+    return f"{upstream_root}/{path.lstrip('/')}"
+
+
+@app.post("/api/embeddings/generate-missing")
+def proxy_generate_missing_embeddings():
+    """Proxy embedding generation through this server to avoid browser CORS."""
+
+    headers = {"Accept": request.headers.get("Accept", "application/json")}
+    authorization = request.headers.get("Authorization")
+    if authorization:
+        headers["Authorization"] = authorization
+
+    try:
+        upstream = requests.post(
+            embedding_api_url("/api/embeddings/generate-missing"),
+            headers=headers,
+            data=request.get_data(),
+            stream=True,
+            timeout=(10, None),
+        )
+    except requests.RequestException:
+        app.logger.exception("Embedding service request failed")
+        return jsonify(
+            {
+                "success": False,
+                "message": "Embedding server is unreachable from the backend.",
+            }
+        ), 502
+
+    def stream_response():
+        try:
+            for chunk in upstream.iter_content(chunk_size=None):
+                if chunk:
+                    yield chunk
+        finally:
+            upstream.close()
+
+    return Response(
+        stream_with_context(stream_response()),
+        status=upstream.status_code,
+        content_type=upstream.headers.get("Content-Type", "application/json"),
+    )
 
 
 @app.post("/api/match")
