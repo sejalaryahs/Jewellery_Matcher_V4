@@ -130,12 +130,40 @@ const EMBEDDING_API_URL = trimTrailingSlash(
   import.meta.env.VITE_EMBEDDING_API_URL || "http://46.202.167.86:5003",
 );
 
-export async function generateMissingEmbeddings(onProgress) {
+export async function generateMissingEmbeddings(onProgress, options = {}) {
+  const existingHeaders =
+    options?.headers instanceof Headers
+      ? Object.fromEntries(options.headers.entries())
+      : Array.isArray(options?.headers)
+        ? Object.fromEntries(options.headers)
+        : { ...(options?.headers || {}) };
+
+  const headers = {
+    ...existingHeaders,
+  };
+
+  try {
+    // Lazy-import so other routes still load if VITE_SUPABASE_* env vars are unset.
+    const { supabase } = await import("../lib/supabaseClient");
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (session?.access_token) {
+      headers.Authorization = "Bearer " + session.access_token;
+    }
+  } catch {
+    // Treat missing Supabase configuration or session lookup errors as signed out.
+  }
+
   let response;
   try {
     response = await fetch(
       `${EMBEDDING_API_URL}/api/embeddings/generate-missing`,
-      { method: "POST" },
+      {
+        ...options,
+        method: "POST",
+        headers,
+      },
     );
   } catch {
     throw new Error("Unable to connect to the embedding server.");
@@ -161,7 +189,9 @@ export async function generateMissingEmbeddings(onProgress) {
       throw new Error("The embedding server returned an invalid response.");
     }
     if (data?.success === false || data?.status === "error") {
-      throw new Error(data?.message || data?.error || "Embedding generation failed.");
+      throw new Error(
+        data?.message || data?.error || "Embedding generation failed.",
+      );
     }
     onProgress?.(data);
     return data;
@@ -177,7 +207,9 @@ export async function generateMissingEmbeddings(onProgress) {
     try {
       const data = JSON.parse(payload);
       if (data?.success === false || data?.status === "error") {
-        throw new Error(data?.message || data?.error || "Embedding generation failed.");
+        throw new Error(
+          data?.message || data?.error || "Embedding generation failed.",
+        );
       }
       lastData = data;
       onProgress?.(data);
