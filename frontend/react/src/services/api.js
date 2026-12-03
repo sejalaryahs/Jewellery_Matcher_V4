@@ -131,22 +131,6 @@ const EMBEDDING_API_URL = trimTrailingSlash(
 );
 
 export async function generateMissingEmbeddings(onProgress, options = {}) {
-  let session = null;
-  try {
-    // Lazy-import so other routes still load if VITE_SUPABASE_* env vars are unset.
-    const { supabase } = await import("../lib/supabaseClient");
-    const { data, error } = await supabase.auth.getSession();
-    if (!error) {
-      session = data?.session ?? null;
-    }
-  } catch {
-    // Treat missing Supabase configuration or session lookup errors as signed out.
-  }
-
-  if (!session?.access_token) {
-    throw new Error("Please sign in first to generate embeddings.");
-  }
-
   const existingHeaders =
     options?.headers instanceof Headers
       ? Object.fromEntries(options.headers.entries())
@@ -156,8 +140,18 @@ export async function generateMissingEmbeddings(onProgress, options = {}) {
 
   const headers = {
     ...existingHeaders,
-    Authorization: "Bearer " + session.access_token,
   };
+
+  try {
+    // Lazy-import so other routes still load if VITE_SUPABASE_* env vars are unset.
+    const { supabase } = await import("../lib/supabaseClient");
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session?.access_token) {
+      headers.Authorization = "Bearer " + session.access_token;
+    }
+  } catch {
+    // Treat missing Supabase configuration or session lookup errors as signed out.
+  }
 
   let response;
   try {
