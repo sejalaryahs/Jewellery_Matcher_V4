@@ -172,8 +172,14 @@
 // ######################################
 
 import { useEffect, useRef, useState } from "react";
-import Cropper from "react-easy-crop";
 import CameraModal from "./CameraModal";
+
+const INITIAL_CROP = { x: 0.1, y: 0.1, width: 0.8, height: 0.8 };
+const CROP_HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
+
+function clamp(value, min, max) {
+  return Math.min(Math.max(value, min), max);
+}
 
 function createCroppedImage(imageUrl, cropPixels, fileName) {
   return new Promise((resolve, reject) => {
@@ -241,6 +247,8 @@ function createCroppedImage(imageUrl, cropPixels, fileName) {
 function ImageUpload({ image, onImageChange }) {
   const fileInputRef = useRef(null);
   const cropAreaRef = useRef(null);
+  const cropImageRef = useRef(null);
+  const cropDragRef = useRef(null);
 
   const [cameraOpen, setCameraOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -249,9 +257,9 @@ function ImageUpload({ image, onImageChange }) {
   const [cropSourceFile, setCropSourceFile] = useState(null);
   const [cropImageUrl, setCropImageUrl] = useState("");
   const [cropOpen, setCropOpen] = useState(false);
-  const [crop, setCrop] = useState({ x: 0, y: 0 });
-  const [zoom, setZoom] = useState(1);
-  const [croppedAreaPixels, setCroppedAreaPixels] = useState(null);
+  const [cropSelection, setCropSelection] = useState(INITIAL_CROP);
+  const [cropImageSize, setCropImageSize] = useState(null);
+  const [cropDisplaySize, setCropDisplaySize] = useState(null);
   const [cropLoading, setCropLoading] = useState(false);
   const [cropError, setCropError] = useState("");
 
@@ -281,6 +289,49 @@ function ImageUpload({ image, onImageChange }) {
     return () => URL.revokeObjectURL(objectUrl);
   }, [cropSourceFile]);
 
+  useEffect(() => {
+    if (!cropImageUrl) return undefined;
+
+    const imageLoader = new Image();
+    imageLoader.onload = () =>
+      setCropImageSize({
+        width: imageLoader.naturalWidth,
+        height: imageLoader.naturalHeight,
+      });
+    imageLoader.src = cropImageUrl;
+
+    return () => {
+      imageLoader.onload = null;
+    };
+  }, [cropImageUrl]);
+
+  useEffect(() => {
+    const editor = cropAreaRef.current;
+    if (!cropOpen || !editor || !cropImageSize) return undefined;
+
+    const updateDisplaySize = () => {
+      const bounds = editor.getBoundingClientRect();
+      const scale = Math.min(
+        bounds.width / cropImageSize.width,
+        bounds.height / cropImageSize.height,
+      );
+      setCropDisplaySize({
+        width: cropImageSize.width * scale,
+        height: cropImageSize.height * scale,
+      });
+    };
+
+    if (!window.ResizeObserver) {
+      updateDisplaySize();
+      return undefined;
+    }
+
+    const observer = new ResizeObserver(updateDisplaySize);
+    observer.observe(editor);
+    updateDisplaySize();
+    return () => observer.disconnect();
+  }, [cropOpen, cropImageSize]);
+
   function handleFile(file) {
     if (!file) return;
 
@@ -291,9 +342,9 @@ function ImageUpload({ image, onImageChange }) {
 
     setCropError("");
     setCropSourceFile(file);
-    setCrop({ x: 0, y: 0 });
-    setZoom(1);
-    setCroppedAreaPixels(null);
+    setCropImageSize(null);
+    setCropDisplaySize(null);
+    setCropSelection(INITIAL_CROP);
     setCropOpen(true);
   }
 
@@ -322,8 +373,63 @@ function ImageUpload({ image, onImageChange }) {
     setDragging(false);
   }
 
-  function handleCropComplete(_croppedArea, croppedPixels) {
-    setCroppedAreaPixels(croppedPixels);
+  function startCropAdjust(event, mode) {
+    event.preventDefault();
+    event.stopPropagation();
+
+    const imageBounds = cropImageRef.current?.getBoundingClientRect();
+    if (!imageBounds) return;
+
+    event.currentTarget.setPointerCapture(event.pointerId);
+    cropDragRef.current = {
+      mode,
+      startX: event.clientX,
+      startY: event.clientY,
+      imageWidth: imageBounds.width,
+      imageHeight: imageBounds.height,
+      selection: cropSelection,
+    };
+  }
+
+  function moveCropAdjust(event) {
+    const drag = cropDragRef.current;
+    if (!drag) return;
+
+    const dx = (event.clientX - drag.startX) / drag.imageWidth;
+    const dy = (event.clientY - drag.startY) / drag.imageHeight;
+    const initial = drag.selection;
+
+    if (drag.mode === "move") {
+      setCropSelection({
+        ...initial,
+        x: clamp(initial.x + dx, 0, 1 - initial.width),
+        y: clamp(initial.y + dy, 0, 1 - initial.height),
+      });
+      return;
+    }
+
+    const minWidth = Math.min(0.04, 24 / drag.imageWidth);
+    const minHeight = Math.min(0.04, 24 / drag.imageHeight);
+    let left = initial.x;
+    let right = initial.x + initial.width;
+    let top = initial.y;
+    let bottom = initial.y + initial.height;
+
+    if (drag.mode.includes("w")) left = clamp(left + dx, 0, right - minWidth);
+    if (drag.mode.includes("e")) right = clamp(right + dx, left + minWidth, 1);
+    if (drag.mode.includes("n")) top = clamp(top + dy, 0, bottom - minHeight);
+    if (drag.mode.includes("s")) bottom = clamp(bottom + dy, top + minHeight, 1);
+
+    setCropSelection({
+      x: left,
+      y: top,
+      width: right - left,
+      height: bottom - top,
+    });
+  }
+
+  function endCropAdjust() {
+    cropDragRef.current = null;
   }
 
   function cancelCrop() {
@@ -331,12 +437,13 @@ function ImageUpload({ image, onImageChange }) {
 
     setCropOpen(false);
     setCropSourceFile(null);
-    setCroppedAreaPixels(null);
+    setCropImageSize(null);
+    setCropDisplaySize(null);
     setCropError("");
   }
 
   async function applyCrop() {
-    if (!cropImageUrl || !croppedAreaPixels || cropLoading) {
+    if (!cropImageUrl || !cropImageSize || cropLoading) {
       setCropError("Adjust the crop area before continuing.");
       return;
     }
@@ -345,9 +452,15 @@ function ImageUpload({ image, onImageChange }) {
     setCropError("");
 
     try {
+      const cropPixels = {
+        x: cropSelection.x * cropImageSize.width,
+        y: cropSelection.y * cropImageSize.height,
+        width: cropSelection.width * cropImageSize.width,
+        height: cropSelection.height * cropImageSize.height,
+      };
       const croppedFile = await createCroppedImage(
         cropImageUrl,
-        croppedAreaPixels,
+        cropPixels,
         cropSourceFile?.name,
       );
 
@@ -356,7 +469,8 @@ function ImageUpload({ image, onImageChange }) {
 
       setCropOpen(false);
       setCropSourceFile(null);
-      setCroppedAreaPixels(null);
+      setCropImageSize(null);
+      setCropDisplaySize(null);
     } catch (error) {
       console.error("Image cropping error:", error);
       setCropError(
@@ -423,9 +537,9 @@ function ImageUpload({ image, onImageChange }) {
               onClick={() => {
                 setCropError("");
                 setCropSourceFile(image);
-                setCrop({ x: 0, y: 0 });
-                setZoom(1);
-                setCroppedAreaPixels(null);
+                setCropImageSize(null);
+                setCropDisplaySize(null);
+                setCropSelection(INITIAL_CROP);
                 setCropOpen(true);
               }}
             >
@@ -507,7 +621,7 @@ function ImageUpload({ image, onImageChange }) {
               <div>
                 <span className="crop-eyebrow">IMAGE EDITOR</span>
                 <h2 id="crop-modal-title">Crop your jewellery</h2>
-                <p>Position the jewellery inside the frame.</p>
+                <p>Drag the box to move it. Drag any handle to resize it.</p>
               </div>
 
               <button
@@ -521,42 +635,71 @@ function ImageUpload({ image, onImageChange }) {
               </button>
             </header>
 
-            <div className="crop-editor">
-              <Cropper
-                image={cropImageUrl}
-                crop={crop}
-                zoom={zoom}
-                aspect={1}
-                minZoom={1}
-                maxZoom={4}
-                cropShape="rect"
-                showGrid
-                restrictPosition
-                onCropChange={setCrop}
-                onZoomChange={setZoom}
-                onCropComplete={handleCropComplete}
-              />
+            <div
+              className="crop-editor"
+              ref={cropAreaRef}
+              onPointerMove={moveCropAdjust}
+              onPointerUp={endCropAdjust}
+              onPointerCancel={endCropAdjust}
+            >
+              {cropDisplaySize && (
+                <div
+                  className="crop-image-stage"
+                  style={{
+                    width: `${cropDisplaySize.width}px`,
+                    height: `${cropDisplaySize.height}px`,
+                  }}
+                >
+                  <img
+                    ref={cropImageRef}
+                    className="crop-source-image"
+                    src={cropImageUrl}
+                    alt="Select the jewellery crop area"
+                    draggable="false"
+                    onLoad={(event) =>
+                      setCropImageSize({
+                        width: event.currentTarget.naturalWidth,
+                        height: event.currentTarget.naturalHeight,
+                      })
+                    }
+                  />
+                  <div
+                    className="crop-selection"
+                    style={{
+                      left: `${cropSelection.x * 100}%`,
+                      top: `${cropSelection.y * 100}%`,
+                      width: `${cropSelection.width * 100}%`,
+                      height: `${cropSelection.height * 100}%`,
+                    }}
+                    onPointerDown={(event) => startCropAdjust(event, "move")}
+                  >
+                    <span className="crop-grid-line crop-grid-line-vertical crop-grid-line-one" />
+                    <span className="crop-grid-line crop-grid-line-vertical crop-grid-line-two" />
+                    <span className="crop-grid-line crop-grid-line-horizontal crop-grid-line-one" />
+                    <span className="crop-grid-line crop-grid-line-horizontal crop-grid-line-two" />
+                    {CROP_HANDLES.map((handle) => (
+                    <span
+                      key={handle}
+                      className={`crop-resize-handle crop-resize-handle-${handle}`}
+                      onPointerDown={(event) => startCropAdjust(event, handle)}
+                    />
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="crop-controls">
-              <label htmlFor="jewellery-crop-zoom">
-                Zoom
-                <span>{zoom.toFixed(1)}×</span>
+              <label>
+                Crop area
+                <span>
+                  {cropImageSize
+                    ? `${Math.round(cropSelection.width * cropImageSize.width)} × ${Math.round(cropSelection.height * cropImageSize.height)} px`
+                    : "Loading image…"}
+                </span>
               </label>
-
-              <input
-                id="jewellery-crop-zoom"
-                type="range"
-                min="1"
-                max="4"
-                step="0.1"
-                value={zoom}
-                onChange={(event) => setZoom(Number(event.target.value))}
-                disabled={cropLoading}
-              />
-
               <p>
-                Drag to reposition the image. Use the slider to zoom in or out.
+                Move the box anywhere on the image. Drag its sides or corners to make it any size.
               </p>
             </div>
 
@@ -580,7 +723,7 @@ function ImageUpload({ image, onImageChange }) {
                 type="button"
                 className="crop-apply-button"
                 onClick={applyCrop}
-                disabled={cropLoading || !croppedAreaPixels}
+                disabled={cropLoading || !cropImageSize || !cropDisplaySize}
               >
                 {cropLoading ? "Preparing Image..." : "Apply Crop"}
               </button>

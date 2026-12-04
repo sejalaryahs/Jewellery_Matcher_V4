@@ -1,7 +1,7 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 
 import Header from "../components/Header";
-import CameraModal from "../components/CameraModal";
+import ImageUpload from "../components/ImageUpload";
 import { addJewellery } from "../services/api";
 import "../styles/add-jewellery.css";
 
@@ -34,113 +34,22 @@ const JEWELLERY_TYPES = [
 ];
 
 function AddJewelleryPage() {
-  const fileInputRef = useRef(null);
-
   const [selectedImage, setSelectedImage] = useState(null);
-  const [previewUrl, setPreviewUrl] = useState("");
 
   const [name, setName] = useState("");
   const [collection, setCollection] = useState("");
   const [type, setType] = useState("");
   const [description, setDescription] = useState("");
 
-  const [isDragging, setIsDragging] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  const [showCamera, setShowCamera] = useState(false);
-
-  function handleImage(file) {
-    if (!file) return;
-
-    if (!file.type.startsWith("image/")) {
-      setError("Please select a valid image file.");
-      return;
-    }
-
+  function handleSelectedImage(file) {
+    setSelectedImage(file || null);
     setError("");
     setSuccess("");
-
-    if (previewUrl) {
-      URL.revokeObjectURL(previewUrl);
-    }
-
-    const objectUrl = URL.createObjectURL(file);
-
-    setSelectedImage(file);
-    setPreviewUrl(objectUrl);
-  }
-
-  function handleFileChange(event) {
-    const file = event.target.files?.[0];
-
-    if (file) {
-      handleImage(file);
-    }
-
-    // Allows selecting the same file again.
-    event.target.value = "";
-  }
-
-  function openCamera() {
-    setError("");
-    setSuccess("");
-    setShowCamera(true);
-  }
-
-  function closeCamera() {
-    setShowCamera(false);
-  }
-
-  function handleCameraCapture(file) {
-    if (!file) {
-      return;
-    }
-
-    // Show captured image in the normal preview.
-    handleImage(file);
-
-    // Make absolutely sure the camera popup closes.
-    setShowCamera(false);
-  }
-
-  function handleDrop(event) {
-    event.preventDefault();
-    setIsDragging(false);
-
-    const file = event.dataTransfer.files?.[0];
-
-    if (file) {
-      handleImage(file);
-    }
-  }
-
-  function handleDragOver(event) {
-    event.preventDefault();
-    setIsDragging(true);
-  }
-
-  function handleDragLeave(event) {
-    event.preventDefault();
-    setIsDragging(false);
-  }
-
-  function removeImage() {
-    if (previewUrl) {
-      URL.revokeObjectURL(previewUrl);
-    }
-
-    setSelectedImage(null);
-    setPreviewUrl("");
-
-    setError("");
-    setSuccess("");
-
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";
-    }
   }
 
   async function handleSubmit(event) {
@@ -188,13 +97,7 @@ function AddJewelleryPage() {
         response?.message || "Jewellery added successfully to the catalogue.",
       );
 
-      // Clear image preview.
-      if (previewUrl) {
-        URL.revokeObjectURL(previewUrl);
-      }
-
       setSelectedImage(null);
-      setPreviewUrl("");
 
       // Clear form.
       setName("");
@@ -202,9 +105,6 @@ function AddJewelleryPage() {
       setType("");
       setDescription("");
 
-      if (fileInputRef.current) {
-        fileInputRef.current.value = "";
-      }
     } catch (submitError) {
       console.error("Add jewellery error:", submitError);
 
@@ -253,74 +153,10 @@ function AddJewelleryPage() {
                 </div>
               </div>
 
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/bmp"
-                onChange={handleFileChange}
-                hidden
+              <ImageUpload
+                image={selectedImage}
+                onImageChange={handleSelectedImage}
               />
-
-              {!selectedImage ? (
-                <div
-                  className={`add-upload-box ${isDragging ? "dragging" : ""}`}
-                  onDrop={handleDrop}
-                  onDragOver={handleDragOver}
-                  onDragLeave={handleDragLeave}
-                >
-                  <div className="add-upload-icon">↥</div>
-
-                  <h3>Upload jewellery image</h3>
-
-                  <p>Drag & drop your image here</p>
-
-                  <span className="add-upload-or">or</span>
-
-                  <div className="add-upload-actions">
-                    <button
-                      type="button"
-                      className="add-secondary-button"
-                      onClick={() => fileInputRef.current?.click()}
-                    >
-                      Choose Image
-                    </button>
-
-                    <button
-                      type="button"
-                      className="add-secondary-button"
-                      onClick={openCamera}
-                    >
-                      Take Photo
-                    </button>
-                  </div>
-
-                  <small>JPG, PNG, WEBP or BMP</small>
-                </div>
-              ) : (
-                <div className="add-preview-box">
-                  <div className="add-preview-frame">
-                    <img src={previewUrl} alt="Jewellery preview" />
-                  </div>
-
-                  <div className="add-preview-info">
-                    <span>
-                      {selectedImage.name || "Captured jewellery photo"}
-                    </span>
-
-                    <button type="button" onClick={removeImage}>
-                      Remove
-                    </button>
-                  </div>
-
-                  <button
-                    type="button"
-                    className="add-change-image"
-                    onClick={() => fileInputRef.current?.click()}
-                  >
-                    Change Image
-                  </button>
-                </div>
-              )}
 
               <div className="add-image-note">
                 <span>✦</span>
@@ -497,12 +333,6 @@ function AddJewelleryPage() {
         <div>© 2026 JewelMatch AI</div>
       </footer>
 
-      {/* =====================================================
-          CAMERA MODAL
-      ====================================================== */}
-      {showCamera && (
-        <CameraModal onCapture={handleCameraCapture} onClose={closeCamera} />
-      )}
     </div>
   );
 }

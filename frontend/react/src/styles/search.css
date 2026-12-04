@@ -1689,10 +1689,98 @@
   overflow: hidden;
   border-radius: 12px;
   background: #211e1a;
+  touch-action: none;
 }
 
-.crop-editor .reactEasyCrop_Container {
-  border-radius: 12px;
+.crop-image-stage {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  user-select: none;
+}
+
+.crop-source-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  user-select: none;
+}
+
+.crop-selection {
+  position: absolute;
+  z-index: 1;
+  border: 2px solid #e3ad4f;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.48);
+  cursor: move;
+  touch-action: none;
+}
+
+.crop-grid-line {
+  position: absolute;
+  display: block;
+  background: rgba(255, 255, 255, 0.42);
+  pointer-events: none;
+}
+
+.crop-grid-line-vertical {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+}
+
+.crop-grid-line-horizontal {
+  right: 0;
+  left: 0;
+  height: 1px;
+}
+
+.crop-grid-line-one.crop-grid-line-vertical {
+  left: 33.333%;
+}
+
+.crop-grid-line-two.crop-grid-line-vertical {
+  left: 66.666%;
+}
+
+.crop-grid-line-one.crop-grid-line-horizontal {
+  top: 33.333%;
+}
+
+.crop-grid-line-two.crop-grid-line-horizontal {
+  top: 66.666%;
+}
+
+.crop-resize-handle {
+  position: absolute;
+  z-index: 2;
+  width: 12px;
+  height: 12px;
+  border: 2px solid #9b661e;
+  border-radius: 3px;
+  background: #fffaf3;
+  touch-action: none;
+}
+
+.crop-resize-handle-nw,
+.crop-resize-handle-ne,
+.crop-resize-handle-se,
+.crop-resize-handle-sw {
+  transform: translate(-50%, -50%);
+}
+
+.crop-resize-handle-nw { top: 0; left: 0; cursor: nwse-resize; }
+.crop-resize-handle-ne { top: 0; left: 100%; cursor: nesw-resize; }
+.crop-resize-handle-se { top: 100%; left: 100%; cursor: nwse-resize; }
+.crop-resize-handle-sw { top: 100%; left: 0; cursor: nesw-resize; }
+.crop-resize-handle-n { top: 0; left: 50%; transform: translate(-50%, -50%); cursor: ns-resize; }
+.crop-resize-handle-e { top: 50%; left: 100%; transform: translate(-50%, -50%); cursor: ew-resize; }
+.crop-resize-handle-s { top: 100%; left: 50%; transform: translate(-50%, -50%); cursor: ns-resize; }
+.crop-resize-handle-w { top: 50%; left: 0; transform: translate(-50%, -50%); cursor: ew-resize; }
+
+.crop-resize-handle:active {
+  background: #e3ad4f;
 }
 
 .crop-controls {
